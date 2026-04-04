@@ -32,17 +32,8 @@ function showSetupGuide(envInfo) {
   }
 
   if (env === 'ios-ble') {
-    // BLE is available on iOS — user has iOSWebBLE or Bluefy
-    if (isStandalone) {
-      log('Running as standalone PWA with BLE support');
-    } else {
-      // Suggest adding to home screen for better experience
-      banner.innerHTML = `
-        <strong>Tip:</strong> Tap the Share button and "Add to Home Screen" for a full-screen app experience.
-      `;
-      banner.className = 'banner banner-info';
-      banner.style.display = '';
-    }
+    // BLE is available on iOS — user is in Bluefy or WebBLE
+    log('BLE available on iOS (Bluefy or WebBLE)');
     return;
   }
 
