@@ -201,6 +201,101 @@ body {
   color: var(--warning);
 }
 
+.banner-info {
+  background: rgba(74, 158, 255, 0.12);
+  border: 1px solid var(--accent);
+  color: var(--accent);
+}
+
+/* Setup Guide */
+.setup-guide {
+  margin-bottom: 16px;
+}
+
+.setup-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+}
+
+.setup-card h2 {
+  font-size: 1.2rem;
+  margin-bottom: 4px;
+}
+
+.setup-subtitle {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  margin-bottom: 16px;
+  line-height: 1.4;
+}
+
+.setup-option {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px;
+  margin-bottom: 12px;
+  position: relative;
+}
+
+.setup-option-recommended {
+  border-color: var(--accent);
+}
+
+.setup-option-badge {
+  position: absolute;
+  top: -9px;
+  right: 12px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.setup-option h3 {
+  font-size: 0.95rem;
+  margin-bottom: 4px;
+}
+
+.setup-option p {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+}
+
+.setup-option ol {
+  font-size: 0.82rem;
+  padding-left: 20px;
+  line-height: 1.7;
+}
+
+.setup-option a {
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.setup-option a:hover {
+  text-decoration: underline;
+}
+
+.btn-secondary {
+  display: block;
+  width: 100%;
+  padding: 10px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 0.85rem;
+  background: var(--border);
+  color: var(--text);
+  margin-top: 4px;
+}
+
 /* Empty state */
 .empty-state {
   text-align: center;

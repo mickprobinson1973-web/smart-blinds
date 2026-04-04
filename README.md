@@ -28,19 +28,33 @@ This is a static site with no build step and no dependencies. Host it anywhere t
 1. **GitHub Pages** (free): Go to repo Settings → Pages → set source to your branch, root `/`
 2. Your app will be live at `https://<username>.github.io/smart-blinds/`
 
-### On iPhone (primary target)
+### On iPhone (recommended setup)
 
-Web Bluetooth is **not supported in Safari**. Use the free **[Bluefy](https://apps.apple.com/us/app/bluefy-web-ble-browser/id1492822055)** browser app instead:
+Safari doesn't support Web Bluetooth natively, but there are two free options. The app auto-detects your environment and shows the right setup guide.
 
-1. Install Bluefy from the App Store
-2. Open your GitHub Pages URL in Bluefy
-3. Tap **+ (Add)** to scan for blinds
-4. Name each blind when prompted
-5. Use the slider and buttons to control
+#### Option A: iOSWebBLE + Home Screen (best experience)
+
+This gives you a native-app-like experience — one tap from your home screen, full-screen, no browser chrome.
+
+1. Install the free **[iOSWebBLE](https://apps.apple.com/us/app/webble/id1193531073)** Safari extension from the App Store
+2. Go to **Settings → Safari → Extensions** and enable iOSWebBLE
+3. Visit your Smart Blinds URL in **Safari**
+4. Tap **Share → Add to Home Screen**
+5. Open the app from your home screen — it launches standalone
+
+The iOSWebBLE extension adds Web Bluetooth support to Safari. Combined with "Add to Home Screen", the app runs in standalone mode with its own icon.
+
+#### Option B: Bluefy Browser (works out of the box)
+
+1. Install the free **[Bluefy](https://apps.apple.com/us/app/bluefy-web-ble-browser/id1492822055)** app from the App Store
+2. Open your Smart Blinds URL in Bluefy
+3. Bookmark it for quick access
+
+Bluefy is a WebKit-based browser with built-in Web Bluetooth support. It works immediately but can't add PWAs to the home screen.
 
 ### On Android / Desktop
 
-Open the app in **Chrome** (or Edge/Brave). Web Bluetooth works natively.
+Open the app in **Chrome** (or Edge/Brave). Web Bluetooth works natively. You can also "Add to Home Screen" for a standalone app experience.
 
 ## Architecture
 
