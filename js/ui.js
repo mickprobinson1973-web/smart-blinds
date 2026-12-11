@@ -166,6 +166,7 @@ async function handleConnect(blind) {
           notificationUnsubscribers.delete(blind.referenceMac);
           updateConnectionStatus(blind.id, false);
           log(`${blind.name} disconnected`);
+          reject(new Error(`${blind.name} disconnected while verifying status`));
           return;
         }
         log(`${blind.name}: ${JSON.stringify(data)}`);

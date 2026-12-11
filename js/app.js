@@ -62,6 +62,7 @@ function init() {
 
   // Dismiss setup guide
   document.getElementById('btn-dismiss-guide')?.addEventListener('click', () => {
+    localStorage.setItem('smart-blinds-onboarded', 'true');
     document.getElementById('setup-guide').style.display = 'none';
   });
 
