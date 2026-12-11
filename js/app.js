@@ -1,4 +1,4 @@
-import { renderBlinds, addBlind, showSettings, toggleDebug, log } from './ui.js';
+import { renderBlinds, showSettings, toggleDebug, wireBulkControls, log } from './ui.js';
 
 // Detect the BLE environment
 function detectEnvironment() {
@@ -50,32 +50,15 @@ function showSetupGuide(envInfo) {
 
 function init() {
   const envInfo = detectEnvironment();
-  const supported = envInfo.hasBluetooth;
 
   log(`Environment: ${envInfo.env}, standalone: ${envInfo.isStandalone}, BLE: ${envInfo.hasBluetooth}`);
 
   showSetupGuide(envInfo);
 
   // Wire up header buttons
-  document.getElementById('btn-add').addEventListener('click', () => {
-    if (!supported) {
-      document.getElementById('setup-guide').style.display = '';
-      return;
-    }
-    addBlind();
-  });
-
   document.getElementById('btn-settings').addEventListener('click', showSettings);
   document.getElementById('btn-debug').addEventListener('click', toggleDebug);
-
-  // Empty state add button
-  document.getElementById('btn-add-first')?.addEventListener('click', () => {
-    if (!supported) {
-      document.getElementById('setup-guide').style.display = '';
-      return;
-    }
-    addBlind();
-  });
+  wireBulkControls();
 
   // Dismiss setup guide
   document.getElementById('btn-dismiss-guide')?.addEventListener('click', () => {
