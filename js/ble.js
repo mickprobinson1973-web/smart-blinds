@@ -211,6 +211,16 @@ export async function queryStatus(deviceId) {
 }
 
 /**
+ * Query the current position of a Tuiss blind.
+ */
+export async function queryPosition(deviceId) {
+  const conn = connections.get(deviceId);
+  if (!conn || !conn.server.connected) throw new Error('Not connected');
+  if (conn.protocol !== 'tuiss') return;
+  await sendCommand(deviceId, TUISS.POSITION_QUERY);
+}
+
+/**
  * Disconnect from a blind.
  */
 export function disconnect(deviceId) {

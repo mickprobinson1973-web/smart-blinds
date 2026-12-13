@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { connect, disconnect, queryStatus, sendCommand } from '../js/ble.js';
+import { connect, disconnect, queryPosition, queryStatus, sendCommand } from '../js/ble.js';
 import {
   buildTuissCloseCmd,
   buildTuissOpenCmd,
   buildTuissPositionCmd,
   buildTuissStopCmd,
   buildTuissTimestamp,
-  parseResponse,
   TUISS,
+  parseResponse,
 } from '../js/protocol.js';
 
 test('builds a Tuiss timestamp command', () => {
@@ -44,6 +44,19 @@ test('recognizes TS5200 D2 status responses with battery level', () => {
     battery: 98,
     batteryLow: false,
   });
+});
+
+test('parses a Tuiss position response as percentage open', () => {
+  const response = parseResponse(new DataView(Uint8Array.from([
+    0xff, 0x78, 0xea, 0x41, 0xd1, 0x03, 0x01, 0xf4, 0x01,
+  ]).buffer));
+
+  assert.deepEqual(response, {
+    type: 'position',
+    protocol: 'tuiss',
+    position: 50,
+  });
+  assert.deepEqual([...TUISS.POSITION_QUERY], [0xff, 0x78, 0xea, 0x41, 0xd1, 0x03, 0x01]);
 });
 
 test('recognizes captured TS5200 D2 status variants', () => {
@@ -137,11 +150,13 @@ test('connects to Tuiss with its handshake, timestamp, and status query', async 
     queryStatus(device.id),
     sendCommand(device.id, new Uint8Array([0x01])),
   ]);
+  await queryPosition(device.id);
 
   assert.deepEqual(writes[0], [...TUISS.CONNECT_MSG]);
   assert.deepEqual(writes[1].slice(0, 6), [0xff, 0x78, 0xea, 0x41, 0x02, 0x00]);
   assert.deepEqual(writes[2], [...TUISS.STATUS_QUERY]);
   assert.deepEqual(writes[3], [0x01]);
+  assert.deepEqual(writes[4], [...TUISS.POSITION_QUERY]);
   assert.deepEqual(operations.slice(0, 3), [
     [...TUISS.CONNECT_MSG],
     writes[1],
@@ -150,6 +165,6 @@ test('connects to Tuiss with its handshake, timestamp, and status query', async 
   assert.equal(connectionCount, 1);
   assert.equal(overlappingWrites, false);
   assert.equal(writeWithResponseCount, 0);
-  assert.equal(writeWithoutResponseCount, 4);
+  assert.equal(writeWithoutResponseCount, 5);
   disconnect(device.id);
 });

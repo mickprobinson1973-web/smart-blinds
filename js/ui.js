@@ -167,6 +167,9 @@ async function handleConnect(blind, deviceRequest) {
         log(`${blind.name}: ${JSON.stringify(data)}`);
         if (data.type === 'feedback') {
           updatePosition(blind.id, data.position);
+        } else if (data.type === 'position') {
+          updatePosition(blind.id, data.position);
+          log(`${blind.name} position: ${data.position.toFixed(1)}% open`);
         } else if (data.type === 'status') {
           getState(blind.id).verified = true;
           if (data.position !== undefined) updatePosition(blind.id, data.position);
@@ -194,6 +197,7 @@ async function handleConnect(blind, deviceRequest) {
       }
     }, 2250);
     await statusPromise;
+    await ble.queryPosition(device.id);
     storage.saveBlind({ ...blind, deviceId: device.id, protocol: conn.protocol });
     log(`${blind.name} verified: ${blind.referenceMac}, ${conn.protocol}`);
   } catch (err) {
@@ -241,6 +245,17 @@ async function handleCommand(blind, motionCommandFn, tuissCommandFn = motionComm
     await ble.sendCommand(deviceId, cmd);
     const bytes = [...cmd].map(byte => byte.toString(16).padStart(2, '0')).join(' ');
     log(`Sent ${protocolType || 'unknown protocol'} command to ${blind.name}: ${bytes}`);
+    if (protocolType === 'tuiss') {
+      setTimeout(() => {
+        if (ble.isConnected(deviceId)) {
+          ble.queryPosition(deviceId).catch(err =>
+            log(`Position query failed for ${blind.name}: ${err.message}`)
+          );
+        } else {
+          log(`${blind.name} disconnected before position could be checked`);
+        }
+      }, 1200);
+    }
   } catch (err) {
     log(`Command failed: ${err.message}`);
   }

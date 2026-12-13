@@ -15,6 +15,7 @@ const TUISS = {
   NOTIFY_CHAR: '00010304-0405-0607-0809-0a0b0c0d1910',
   CONNECT_MSG: new Uint8Array([0xff,0x03,0x03,0x03,0x03,0x78,0x78,0x78,0x78,0x78,0x78]),
   STATUS_QUERY: new Uint8Array([0xff,0x78,0xea,0x41,0xf0,0x03,0x01]),
+  POSITION_QUERY: new Uint8Array([0xff,0x78,0xea,0x41,0xd1,0x03,0x01]),
   STOP: new Uint8Array([0xff,0x78,0xea,0x41,0x5f,0x03,0x01]),
 };
 
@@ -128,6 +129,21 @@ export function parseResponse(dataView) {
   const b1 = dataView.getUint8(1);
   const b2 = dataView.getUint8(2);
   const b3 = dataView.getUint8(3);
+
+  // Tuiss position response: FF 78 EA 41 D1 03 01 [position LE]
+  if (b0 === 0xff && b1 === 0x78 && b2 === 0xea && b3 === 0x41 &&
+      dataView.byteLength >= 9 &&
+      dataView.getUint8(4) === 0xd1 &&
+      dataView.getUint8(5) === 0x03 &&
+      dataView.getUint8(6) === 0x01) {
+    const rawPosition = dataView.getUint16(7, true);
+    if (rawPosition > 1000) return null;
+    return {
+      type: 'position',
+      protocol: 'tuiss',
+      position: 100 - rawPosition / 10,
+    };
+  }
 
   // Tuiss battery/status response: FF 01 02 03 D2/D4 [battery state] ...
   if (b0 === 0xff && b1 === 0x01 && b2 === 0x02 && b3 === 0x03 &&
