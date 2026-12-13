@@ -20,7 +20,10 @@ export async function scanForBlinds() {
   }
 
   const device = await navigator.bluetooth.requestDevice({
-    acceptAllDevices: true,
+    filters: [
+      { services: [MOTIONBLINDS.SERVICE] },
+      { services: [TUISS.SERVICE] },
+    ],
     optionalServices: [MOTIONBLINDS.SERVICE, TUISS.SERVICE],
   });
   console.info('[BLE] Selected device:', { name: device.name, id: device.id });
