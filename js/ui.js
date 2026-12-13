@@ -183,6 +183,16 @@ async function handleConnect(blind, deviceRequest) {
 
     updateConnectionStatus(blind.id, true);
     await ble.queryStatus(device.id);
+    setTimeout(() => {
+      if (ble.isConnected(device.id) && !getState(blind.id).verified) {
+        ble.queryStatus(device.id).catch(() => {});
+      }
+    }, 750);
+    setTimeout(() => {
+      if (ble.isConnected(device.id) && !getState(blind.id).verified) {
+        ble.queryStatus(device.id).catch(() => {});
+      }
+    }, 2250);
     await statusPromise;
     storage.saveBlind({ ...blind, deviceId: device.id, protocol: conn.protocol });
     log(`${blind.name} verified: ${blind.referenceMac}, ${conn.protocol}`);

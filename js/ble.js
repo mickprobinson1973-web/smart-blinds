@@ -130,6 +130,7 @@ async function connectOnce(device) {
   if (protocol === 'tuiss') {
     await queueWrite(device.id, cmdChar, TUISS.CONNECT_MSG);
     await queueWrite(device.id, cmdChar, buildTuissTimestamp());
+    await new Promise(resolve => setTimeout(resolve, 150));
   }
 
   await notifyChar.startNotifications();
