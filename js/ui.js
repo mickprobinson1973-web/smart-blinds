@@ -105,7 +105,7 @@ function updateBattery(id, battery, charging) {
   }
 }
 
-async function handleConnect(blind, forcePair = false) {
+async function handleConnect(blind) {
   const card = document.getElementById(`blind-${blind.id}`);
   const connectBtn = card?.querySelector('.btn-connect');
   let device;
@@ -113,20 +113,10 @@ async function handleConnect(blind, forcePair = false) {
   let verificationTimer;
   setConnecting(blind.id, true);
   try {
-    if (forcePair || !blind.deviceId) {
-      log(`Choose the device assigned to ${blind.referenceMac}`);
-      device = await ble.scanForBlinds();
-    } else {
-      try {
-        device = await ble.getRememberedDevice(blind.deviceId);
-      } catch (err) {
-        log(`Could not restore ${blind.name}'s browser permission (${err.message}); opening device chooser`);
-      }
-      if (!device) {
-        log(`Choose the device assigned to ${blind.referenceMac}`);
-        device = await ble.scanForBlinds();
-      }
-    }
+    // Open the chooser directly from this click. Looking up remembered devices
+    // first is asynchronous and can consume Android Chrome's user activation.
+    log(`Choose the device assigned to ${blind.referenceMac}`);
+    device = await ble.scanForBlinds();
     if (device) {
       if (device.id !== blind.deviceId) {
         const label = device.name || 'Unnamed BLE device';
@@ -277,7 +267,7 @@ function createBlindCard(blind) {
   connectButton.addEventListener('click', () => handleConnect(blind));
   const pairButton = card.querySelector('.btn-pair');
   pairButton.disabled = false;
-  pairButton.addEventListener('click', () => handleConnect(blind, true));
+  pairButton.addEventListener('click', () => handleConnect(blind));
 
   card.querySelector('.btn-open').addEventListener('click', () =>
     handleCommand(blind, protocol.buildOpenCmd));
