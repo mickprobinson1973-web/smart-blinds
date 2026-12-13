@@ -106,14 +106,26 @@ export function parseResponse(dataView) {
   const b2 = dataView.getUint8(2);
   const b3 = dataView.getUint8(3);
 
-  // Tuiss battery/status response: FF 01 02 03 D4 [battery state] ...
+  // Tuiss battery/status response: FF 01 02 03 D2/D4 [battery state] ...
   if (b0 === 0xff && b1 === 0x01 && b2 === 0x02 && b3 === 0x03 &&
-      dataView.byteLength >= 5 && dataView.getUint8(4) === 0xd4) {
-    return {
-      type: 'status',
-      protocol: 'tuiss',
-      batteryLow: dataView.byteLength < 6 || dataView.getUint8(5) >= 10,
-    };
+      dataView.byteLength >= 5) {
+    const statusMarker = dataView.getUint8(4);
+    if (statusMarker === 0xd2) {
+      const battery = dataView.byteLength >= 7 ? dataView.getUint8(6) : undefined;
+      return {
+        type: 'status',
+        protocol: 'tuiss',
+        ...(battery !== undefined && battery <= 100 ? { battery } : {}),
+        batteryLow: battery !== undefined && battery <= 100 ? battery < 20 : false,
+      };
+    }
+    if (statusMarker === 0xd4) {
+      return {
+        type: 'status',
+        protocol: 'tuiss',
+        batteryLow: dataView.byteLength < 6 || dataView.getUint8(5) >= 10,
+      };
+    }
   }
 
   // Feedback response: 07 04 04 02

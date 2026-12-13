@@ -25,6 +25,19 @@ test('recognizes the TS5200 Tuiss status response', () => {
   assert.deepEqual([...TUISS.STATUS_QUERY], [0xff, 0x78, 0xea, 0x41, 0xf0, 0x03, 0x01]);
 });
 
+test('recognizes TS5200 D2 status responses with battery level', () => {
+  const response = parseResponse(new DataView(Uint8Array.from([
+    0xff, 0x01, 0x02, 0x03, 0xd2, 0x02, 0x62, 0xdb, 0x03,
+  ]).buffer));
+
+  assert.deepEqual(response, {
+    type: 'status',
+    protocol: 'tuiss',
+    battery: 98,
+    batteryLow: false,
+  });
+});
+
 test('connects to Tuiss with its handshake, timestamp, and status query', async () => {
   const writes = [];
   const commandCharacteristic = {
