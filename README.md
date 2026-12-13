@@ -63,6 +63,8 @@ For a true home-screen-icon experience on iPhone, you'd need either:
 
 Open the app in **Chrome** (or Edge/Brave). Web Bluetooth works natively. You can also "Add to Home Screen" for a standalone app experience.
 
+If Chrome's Bluetooth chooser opens but is empty, make sure Android Bluetooth is on and Chrome is allowed to use **Nearby devices** (Android Settings → Apps → Chrome → Permissions; labels can vary by Android version). Some Android versions also need Location permission or Location services for BLE discovery. Keep the blind awake and advertising according to its instructions. The app requests all nearby BLE devices, so an empty chooser means Android/Chrome has not reported any nearby advertisements.
+
 ## Architecture
 
 ```

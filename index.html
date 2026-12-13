@@ -62,6 +62,7 @@
 
     <main class="app-main">
       <p class="identity-note">Each card is a separate blind. Web Bluetooth hides MAC addresses, so confirm the label shown on the physical blind when pairing; controls unlock only after a valid Tuiss/MotionBlinds status response.</p>
+      <p class="identity-note">If the Android Bluetooth chooser opens empty, check that Bluetooth is on, Chrome has the <strong>Nearby devices</strong> permission (Android Settings → Apps → Chrome → Permissions), and the blind is awake and advertising. Some Android versions also require Location permission or Location services for BLE discovery. This app asks Chrome to show all nearby BLE devices, not just devices advertising a particular service.</p>
       <div class="bulk-controls" aria-label="All blind controls">
         <button id="btn-open-all" class="btn btn-action btn-open" disabled>Open All</button>
         <button id="btn-close-all" class="btn btn-action btn-close" disabled>Close All</button>
