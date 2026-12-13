@@ -10,12 +10,10 @@ const listeners = new Map();  // deviceId -> Set<callback>
  */
 export async function scanForBlinds() {
   const device = await navigator.bluetooth.requestDevice({
-    filters: [
-      { services: [MOTIONBLINDS.SERVICE] },
-      { services: [TUISS.SERVICE] },
-    ],
+    acceptAllDevices: true,
     optionalServices: [MOTIONBLINDS.SERVICE, TUISS.SERVICE],
   });
+  console.info('[BLE] Selected device:', { name: device.name, id: device.id });
   return device;
 }
 
@@ -38,26 +36,39 @@ export async function connect(device) {
 
   const server = await device.gatt.connect();
   const services = await server.getPrimaryServices();
+  console.info('[BLE] Primary services discovered after connection:', services.map(({ uuid }) => uuid));
   const serviceIds = new Set(services.map(service => service.uuid));
   let protocol;
   let service;
+  let chars;
   let cmdChar;
   let notifyChar;
 
   if (serviceIds.has(MOTIONBLINDS.SERVICE)) {
     protocol = 'motionblinds';
     service = await server.getPrimaryService(MOTIONBLINDS.SERVICE);
-    cmdChar = await service.getCharacteristic(MOTIONBLINDS.CMD_CHAR);
-    notifyChar = await service.getCharacteristic(MOTIONBLINDS.NOTIFY_CHAR);
+    chars = await service.getCharacteristics();
+    cmdChar = chars.find(c => c.uuid === MOTIONBLINDS.CMD_CHAR);
+    notifyChar = chars.find(c => c.uuid === MOTIONBLINDS.NOTIFY_CHAR);
   } else if (serviceIds.has(TUISS.SERVICE)) {
     protocol = 'tuiss';
     service = await server.getPrimaryService(TUISS.SERVICE);
-    const chars = await service.getCharacteristics();
+    chars = await service.getCharacteristics();
     notifyChar = chars.find(c => c.uuid === TUISS.NOTIFY_CHAR);
     cmdChar = chars.find(c => c.properties.write || c.properties.writeWithoutResponse);
   } else {
     throw new Error('Selected device does not advertise a supported Tuiss/MotionBlinds service');
   }
+  console.info('[BLE] Characteristics discovered:', chars.map(({ uuid, properties }) => ({
+    uuid,
+    properties: {
+      read: properties.read,
+      write: properties.write,
+      writeWithoutResponse: properties.writeWithoutResponse,
+      notify: properties.notify,
+      indicate: properties.indicate,
+    },
+  })));
 
   if (!cmdChar || (!cmdChar.properties.write && !cmdChar.properties.writeWithoutResponse)) {
     throw new Error(`The ${protocol} service has no writable command characteristic`);
