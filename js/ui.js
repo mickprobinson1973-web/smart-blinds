@@ -113,7 +113,7 @@ async function handleConnect(blind, forcePair = false) {
   let verificationTimer;
   setConnecting(blind.id, true);
   try {
-    if (forcePair) {
+    if (forcePair || !blind.deviceId) {
       log(`Choose the device assigned to ${blind.referenceMac}`);
       device = await ble.scanForBlinds();
     } else {
