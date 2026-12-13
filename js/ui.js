@@ -200,7 +200,9 @@ async function handleConnect(blind, forcePair = false) {
     storage.saveBlind({ ...blind, deviceId: device.id, protocol: conn.protocol });
     log(`${blind.name} verified: ${blind.referenceMac}, ${conn.protocol}`);
   } catch (err) {
-    log(`Connection/verification failed for ${blind.name}: ${err.message}`);
+    const message = err?.message || String(err);
+    log(`Connection/verification failed for ${blind.name}: ${message}`);
+    window.alert(`Bluetooth pairing failed: ${message}`);
     if (unsubscribe) unsubscribe();
     notificationUnsubscribers.delete(blind.referenceMac);
     if (device && ble.isConnected(device.id)) ble.disconnect(device.id);
@@ -271,10 +273,10 @@ function createBlindCard(blind) {
 
   // Wire events
   const connectButton = card.querySelector('.btn-connect');
-  connectButton.disabled = !navigator.bluetooth;
+  connectButton.disabled = false;
   connectButton.addEventListener('click', () => handleConnect(blind));
   const pairButton = card.querySelector('.btn-pair');
-  pairButton.disabled = !navigator.bluetooth;
+  pairButton.disabled = false;
   pairButton.addEventListener('click', () => handleConnect(blind, true));
 
   card.querySelector('.btn-open').addEventListener('click', () =>
