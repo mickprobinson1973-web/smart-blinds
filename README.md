@@ -113,7 +113,8 @@ smart-blinds/
 
 | Component | UUID |
 |-----------|------|
-| Service | `00010405-0405-0607-0809-0a0b0c0d1910` |
+| Service | `00010203-0405-0607-0809-0a0b0c0d1910` |
+| Command Characteristic | `00010405-0405-0607-0809-0a0b0c0d1910` |
 | Notification Characteristic | `00010304-0405-0607-0809-0a0b0c0d1910` |
 
 Uses a connection handshake message (`ff03030303787878787878`) before commands.

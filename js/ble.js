@@ -34,31 +34,63 @@ export async function connect(device) {
     return connections.get(device.id);
   }
 
+  let lastError;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      return await connectOnce(device);
+    } catch (err) {
+      lastError = err;
+      console.warn(`[BLE] Connection attempt ${attempt} failed:`, err);
+      if (device.gatt?.connected) {
+        try { device.gatt.disconnect(); } catch {}
+      }
+      if (attempt < 3) {
+        await new Promise(resolve => setTimeout(resolve, 800 * attempt));
+      }
+    }
+  }
+  throw lastError;
+}
+
+async function connectOnce(device) {
   const server = await device.gatt.connect();
-  const services = await server.getPrimaryServices();
-  console.info('[BLE] Primary services discovered after connection:', services.map(({ uuid }) => uuid));
-  const serviceIds = new Set(services.map(service => service.uuid));
+  console.info('[BLE] GATT connected:', device.name || device.id);
+
   let protocol;
   let service;
   let chars;
   let cmdChar;
   let notifyChar;
 
-  if (serviceIds.has(MOTIONBLINDS.SERVICE)) {
-    protocol = 'motionblinds';
+  // Probe each supported UUID directly. Some browsers throw "No Services found"
+  // when getPrimaryServices() is used, even though a supported service is present.
+  try {
     service = await server.getPrimaryService(MOTIONBLINDS.SERVICE);
-    chars = await service.getCharacteristics();
+    protocol = 'motionblinds';
+  } catch (motionError) {
+    try {
+      service = await server.getPrimaryService(TUISS.SERVICE);
+      protocol = 'tuiss';
+    } catch (tuissError) {
+      console.warn('[BLE] Supported service discovery failed:', {
+        motion: motionError.message,
+        tuiss: tuissError.message,
+      });
+      throw new Error('No supported Tuiss/MotionBlinds service found on the selected device');
+    }
+  }
+
+  chars = await service.getCharacteristics();
+  console.info('[BLE] Discovered service:', { protocol, uuid: service.uuid, characteristics: chars.map(char => char.uuid) });
+
+  if (protocol === 'motionblinds') {
     cmdChar = chars.find(c => c.uuid === MOTIONBLINDS.CMD_CHAR);
     notifyChar = chars.find(c => c.uuid === MOTIONBLINDS.NOTIFY_CHAR);
-  } else if (serviceIds.has(TUISS.SERVICE)) {
-    protocol = 'tuiss';
-    service = await server.getPrimaryService(TUISS.SERVICE);
-    chars = await service.getCharacteristics();
+  } else {
     notifyChar = chars.find(c => c.uuid === TUISS.NOTIFY_CHAR);
     cmdChar = chars.find(c => c.properties.write || c.properties.writeWithoutResponse);
-  } else {
-    throw new Error('Selected device does not advertise a supported Tuiss/MotionBlinds service');
   }
+
   console.info('[BLE] Characteristics discovered:', chars.map(({ uuid, properties }) => ({
     uuid,
     properties: {
