@@ -23,9 +23,9 @@ The app identifies the protocol from the service actually exposed by the selecte
 
 ## How to Use
 
-The app shows one card for each configured MAC reference. Connect each card separately, confirm that the selected device is the blind carrying that physical label, and give it a name in Settings. Commands stay locked until the expected Tuiss/MotionBlinds service and a valid status response have been verified. Open All and Close All are available only when both cards are verified and connected.
+The app shows one card for each configured MAC reference. Tap Connect on a card to open the browser's Bluetooth device picker, choose the blind, and confirm that it carries the physical label shown on that card. Desktop browsers show their own picker UI; Android may display a system sheet instead of a dropdown. Commands stay locked until the expected Tuiss/MotionBlinds service and a valid status response have been verified. Open All and Close All are available only when both cards are verified and connected.
 
-Web Bluetooth intentionally does not expose a peripheral's MAC address. The app therefore cannot compare the selected peripheral's live address against the printed reference: pairing requires your explicit physical-label confirmation. The browser's opaque device ID is remembered where its Bluetooth permissions allow.
+Web Bluetooth intentionally does not expose a peripheral's MAC address. The app therefore cannot compare the selected peripheral's live address against the printed reference: pairing requires your explicit physical-label confirmation. The browser's opaque device ID is saved with each blind assignment, but the browser picker is opened directly from each Connect tap to preserve Android's required user gesture.
 
 ### Deploy
 
@@ -113,7 +113,8 @@ smart-blinds/
 
 | Component | UUID |
 |-----------|------|
-| Service | `00010405-0405-0607-0809-0a0b0c0d1910` |
+| Service | `00010203-0405-0607-0809-0a0b0c0d1910` |
+| Command Characteristic | `00010405-0405-0607-0809-0a0b0c0d1910` |
 | Notification Characteristic | `00010304-0405-0607-0809-0a0b0c0d1910` |
 
 Uses a connection handshake message (`ff03030303787878787878`) before commands.

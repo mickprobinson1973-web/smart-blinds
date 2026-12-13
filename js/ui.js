@@ -105,7 +105,7 @@ function updateBattery(id, battery, charging) {
   }
 }
 
-async function handleConnect(blind, deviceRequest) {
+async function handleConnect(blind) {
   const card = document.getElementById(`blind-${blind.id}`);
   const connectBtn = card?.querySelector('.btn-connect');
   let device;
@@ -114,17 +114,15 @@ async function handleConnect(blind, deviceRequest) {
   setConnecting(blind.id, true);
   try {
     log(`Choose the device assigned to ${blind.referenceMac}`);
-    device = await deviceRequest;
-    if (device) {
-      if (device.id !== blind.deviceId) {
-        const label = device.name || 'Unnamed BLE device';
-        const confirmed = confirm(
-          `The browser does not expose a BLE MAC address. Confirm that "${label}" is the physical Tuiss blind labeled ${blind.referenceMac}.`
-        );
-        if (!confirmed) {
-          log(`Pairing not confirmed for ${blind.referenceMac}; no commands sent`);
-          return;
-        }
+    device = await ble.scanForBlinds();
+    if (device.id !== blind.deviceId) {
+      const label = device.name || 'Unnamed BLE device';
+      const confirmed = confirm(
+        `The browser does not expose a BLE MAC address. Confirm that "${label}" is the physical Tuiss blind labeled ${blind.referenceMac}.`
+      );
+      if (!confirmed) {
+        log(`Pairing not confirmed for ${blind.referenceMac}; no commands sent`);
+        return;
       }
     }
 
@@ -263,14 +261,12 @@ function createBlindCard(blind) {
   const connectButton = card.querySelector('.btn-connect');
   connectButton.disabled = false;
   connectButton.addEventListener('click', () => {
-    const deviceRequest = ble.scanForBlinds();
-    handleConnect(blind, deviceRequest);
+    handleConnect(blind);
   });
   const pairButton = card.querySelector('.btn-pair');
   pairButton.disabled = false;
   pairButton.addEventListener('click', () => {
-    const deviceRequest = ble.scanForBlinds();
-    handleConnect(blind, deviceRequest);
+    handleConnect(blind);
   });
 
   card.querySelector('.btn-open').addEventListener('click', () =>
