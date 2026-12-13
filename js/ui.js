@@ -111,23 +111,16 @@ async function handleConnect(blind) {
   let verificationTimer;
   setConnecting(blind.id, true);
   try {
-    try {
-      device = await ble.getRememberedDevice(blind.deviceId);
-    } catch (err) {
-      log(`Could not restore ${blind.name}'s browser permission (${err.message}); opening device chooser`);
-    }
-    if (!device) {
-      log(`Choose the device assigned to ${blind.referenceMac}`);
-      device = await ble.scanForBlinds();
-      if (device.id !== blind.deviceId) {
-        const label = device.name || 'Unnamed BLE device';
-        const confirmed = confirm(
-          `The browser does not expose a BLE MAC address. Confirm that "${label}" is the physical Tuiss blind labeled ${blind.referenceMac}.`
-        );
-        if (!confirmed) {
-          log(`Pairing not confirmed for ${blind.referenceMac}; no commands sent`);
-          return;
-        }
+    log(`Choose the device assigned to ${blind.referenceMac}`);
+    device = await ble.scanForBlinds();
+    if (device.id !== blind.deviceId) {
+      const label = device.name || 'Unnamed BLE device';
+      const confirmed = confirm(
+        `The browser does not expose a BLE MAC address. Confirm that "${label}" is the physical Tuiss blind labeled ${blind.referenceMac}.`
+      );
+      if (!confirmed) {
+        log(`Pairing not confirmed for ${blind.referenceMac}; no commands sent`);
+        return;
       }
     }
 

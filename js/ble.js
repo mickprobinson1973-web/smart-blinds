@@ -18,15 +18,6 @@ export async function scanForBlinds() {
 }
 
 /**
- * Return a previously authorized device when the browser still remembers it.
- */
-export async function getRememberedDevice(deviceId) {
-  if (!deviceId || !navigator.bluetooth.getDevices) return null;
-  const devices = await navigator.bluetooth.getDevices();
-  return devices.find(device => device.id === deviceId) || null;
-}
-
-/**
  * Connect to a blind device and discover services.
  */
 export async function connect(device) {
