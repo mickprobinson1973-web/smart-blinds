@@ -128,8 +128,8 @@ async function connectOnce(device) {
   }
 
   if (protocol === 'tuiss') {
-    await queueWrite(device.id, cmdChar, TUISS.CONNECT_MSG);
-    await queueWrite(device.id, cmdChar, buildTuissTimestamp());
+    await queueWrite(device.id, cmdChar, TUISS.CONNECT_MSG, protocol);
+    await queueWrite(device.id, cmdChar, buildTuissTimestamp(), protocol);
     await new Promise(resolve => setTimeout(resolve, 150));
   }
 
@@ -163,17 +163,21 @@ async function connectOnce(device) {
   return conn;
 }
 
-async function writeCharacteristic(characteristic, value) {
-  if (characteristic.properties.write) {
+async function writeCharacteristic(characteristic, value, protocol) {
+  if (protocol === 'tuiss' && characteristic.properties.writeWithoutResponse) {
+    await characteristic.writeValueWithoutResponse(value);
+  } else if (characteristic.properties.write) {
     await characteristic.writeValueWithResponse(value);
   } else {
     await characteristic.writeValueWithoutResponse(value);
   }
 }
 
-async function queueWrite(deviceId, characteristic, value) {
+async function queueWrite(deviceId, characteristic, value, protocol) {
   const previous = pendingWrites.get(deviceId) || Promise.resolve();
-  const write = previous.catch(() => {}).then(() => writeCharacteristic(characteristic, value));
+  const write = previous.catch(() => {}).then(() =>
+    writeCharacteristic(characteristic, value, protocol)
+  );
   pendingWrites.set(deviceId, write);
   try {
     await write;
@@ -193,7 +197,7 @@ export async function sendCommand(deviceId, commandBytes) {
 
   const conn = connections.get(deviceId);
   if (!conn || !conn.server.connected) throw new Error('Not connected');
-  await queueWrite(deviceId, conn.cmdChar, commandBytes);
+  await queueWrite(deviceId, conn.cmdChar, commandBytes, conn.protocol);
 }
 
 /**

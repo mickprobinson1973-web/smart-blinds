@@ -84,8 +84,14 @@ test('connects to Tuiss with its handshake, timestamp, and status query', async 
       operations.push([...value]);
       activeWrites--;
     },
-    writeValueWithoutResponse: async () => {
+    writeValueWithoutResponse: async value => {
       writeWithoutResponseCount++;
+      activeWrites++;
+      if (activeWrites > 1) overlappingWrites = true;
+      await new Promise(resolve => setTimeout(resolve, 2));
+      writes.push([...value]);
+      operations.push([...value]);
+      activeWrites--;
     },
   };
   const notifyCharacteristic = {
@@ -143,7 +149,7 @@ test('connects to Tuiss with its handshake, timestamp, and status query', async 
   ]);
   assert.equal(connectionCount, 1);
   assert.equal(overlappingWrites, false);
-  assert.equal(writeWithResponseCount, 4);
-  assert.equal(writeWithoutResponseCount, 0);
+  assert.equal(writeWithResponseCount, 0);
+  assert.equal(writeWithoutResponseCount, 4);
   disconnect(device.id);
 });
