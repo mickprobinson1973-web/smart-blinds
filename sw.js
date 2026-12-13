@@ -1,4 +1,4 @@
-const CACHE_NAME = 'smart-blinds-v16';
+const CACHE_NAME = 'smart-blinds-v17';
 const ASSETS = [
   './',
   './index.html',
