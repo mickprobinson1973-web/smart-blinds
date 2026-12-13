@@ -111,7 +111,11 @@ export function parseResponse(dataView) {
       dataView.byteLength >= 5) {
     const statusMarker = dataView.getUint8(4);
     if (statusMarker === 0xd2) {
-      const battery = dataView.byteLength >= 7 ? dataView.getUint8(6) : undefined;
+      const battery = dataView.byteLength >= 7 &&
+        dataView.getUint8(5) === 0x02 &&
+        dataView.getUint8(6) <= 100
+        ? dataView.getUint8(6)
+        : undefined;
       return {
         type: 'status',
         protocol: 'tuiss',

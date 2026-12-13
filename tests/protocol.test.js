@@ -38,6 +38,17 @@ test('recognizes TS5200 D2 status responses with battery level', () => {
   });
 });
 
+test('recognizes captured TS5200 D2 status variants', () => {
+  for (const frame of [
+    [0xff, 0x01, 0x02, 0x03, 0xd2, 0x02, 0x61, 0xd2, 0x03],
+    [0xff, 0x01, 0x02, 0x03, 0xd2, 0x02, 0x62, 0xd8, 0x03],
+  ]) {
+    const response = parseResponse(new DataView(Uint8Array.from(frame).buffer));
+    assert.equal(response.type, 'status');
+    assert.equal(response.protocol, 'tuiss');
+  }
+});
+
 test('connects to Tuiss with its handshake, timestamp, and status query', async () => {
   const writes = [];
   const commandCharacteristic = {
