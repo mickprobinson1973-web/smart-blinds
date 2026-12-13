@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { connect, disconnect, queryStatus } from '../js/ble.js';
-import { buildTuissTimestamp, parseResponse, TUISS } from '../js/protocol.js';
+import {
+  buildTuissCloseCmd,
+  buildTuissOpenCmd,
+  buildTuissPositionCmd,
+  buildTuissStopCmd,
+  buildTuissTimestamp,
+  parseResponse,
+  TUISS,
+} from '../js/protocol.js';
 
 test('builds a Tuiss timestamp command', () => {
   const timestamp = buildTuissTimestamp(new Date(2026, 11, 13, 20, 45, 9));
@@ -47,6 +55,13 @@ test('recognizes captured TS5200 D2 status variants', () => {
     assert.equal(response.type, 'status');
     assert.equal(response.protocol, 'tuiss');
   }
+});
+
+test('builds Tuiss open, close, stop, and position commands', () => {
+  assert.deepEqual([...buildTuissOpenCmd()], [0xff, 0x78, 0xea, 0x41, 0xbf, 0x03, 0x00, 0x00]);
+  assert.deepEqual([...buildTuissCloseCmd()], [0xff, 0x78, 0xea, 0x41, 0xbf, 0x03, 0xe8, 0x03]);
+  assert.deepEqual([...buildTuissStopCmd()], [0xff, 0x78, 0xea, 0x41, 0x5f, 0x03, 0x01]);
+  assert.deepEqual([...buildTuissPositionCmd(50)], [0xff, 0x78, 0xea, 0x41, 0xbf, 0x03, 0xf4, 0x01]);
 });
 
 test('connects to Tuiss with its handshake, timestamp, and status query', async () => {

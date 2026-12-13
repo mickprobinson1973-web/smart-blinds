@@ -15,6 +15,7 @@ const TUISS = {
   NOTIFY_CHAR: '00010304-0405-0607-0809-0a0b0c0d1910',
   CONNECT_MSG: new Uint8Array([0xff,0x03,0x03,0x03,0x03,0x78,0x78,0x78,0x78,0x78,0x78]),
   STATUS_QUERY: new Uint8Array([0xff,0x78,0xea,0x41,0xf0,0x03,0x01]),
+  STOP: new Uint8Array([0xff,0x78,0xea,0x41,0x5f,0x03,0x01]),
 };
 
 // Command prefixes
@@ -92,6 +93,28 @@ export function buildTuissTimestamp(now = new Date()) {
     now.getMinutes(),
     now.getSeconds(),
   ]);
+}
+
+export function buildTuissPositionCmd(openPercent) {
+  const percent = Math.max(0, Math.min(100, Math.round(openPercent)));
+  const blindPosition = Math.round((100 - percent) * 10);
+  return new Uint8Array([
+    0xff, 0x78, 0xea, 0x41, 0xbf, 0x03,
+    blindPosition & 0xff,
+    (blindPosition >> 8) & 0xff,
+  ]);
+}
+
+export function buildTuissOpenCmd() {
+  return buildTuissPositionCmd(100);
+}
+
+export function buildTuissCloseCmd() {
+  return buildTuissPositionCmd(0);
+}
+
+export function buildTuissStopCmd() {
+  return TUISS.STOP;
 }
 
 /**

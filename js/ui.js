@@ -14,7 +14,7 @@ const bulkOpenButton = document.getElementById('btn-open-all');
 const bulkCloseButton = document.getElementById('btn-close-all');
 
 function defaultState() {
-  return { position: null, battery: null, charging: false, connected: false, verified: false, connecting: false, deviceId: null };
+  return { position: null, battery: null, charging: false, connected: false, verified: false, connecting: false, deviceId: null, device: null };
 }
 
 export function log(msg) {
@@ -38,7 +38,6 @@ function getState(id) {
 function updateConnectionStatus(id, connected) {
   const state = getState(id);
   state.connected = connected;
-  if (!connected) state.verified = false;
   const card = document.getElementById(`blind-${id}`);
   if (!card) return;
 
@@ -48,12 +47,14 @@ function updateConnectionStatus(id, connected) {
   const connectBtn = card.querySelector('.btn-connect');
   const pairBtn = card.querySelector('.btn-pair');
 
-  dot.className = `status-dot ${state.verified ? 'connected' : connected || state.connecting ? 'connecting' : 'disconnected'}`;
-  statusText.textContent = state.verified ? 'Verified' : connected ? 'Verifying device...' : state.connecting ? 'Connecting...' : 'Disconnected';
+  dot.className = `status-dot ${state.verified && connected ? 'connected' : connected || state.connecting ? 'connecting' : 'disconnected'}`;
+  statusText.textContent = state.verified
+    ? connected ? 'Verified' : state.connecting ? 'Reconnecting...' : 'Paired; reconnects on use'
+    : connected ? 'Verifying device...' : state.connecting ? 'Connecting...' : 'Disconnected';
 
   if (controls) controls.style.display = state.verified ? '' : 'none';
   if (connectBtn) {
-    connectBtn.textContent = state.connecting ? 'Connecting...' : connected ? 'Reconnect' : 'Connect';
+    connectBtn.textContent = state.connecting ? 'Connecting...' : connected || state.verified ? 'Reconnect' : 'Connect';
     connectBtn.disabled = state.connecting;
   }
   if (pairBtn) pairBtn.disabled = state.connecting;
@@ -64,7 +65,7 @@ function updateBulkControls() {
   const blinds = storage.getBlinds();
   const ready = blinds.length > 0 && blinds.every(blind => {
     const state = getState(blind.id);
-    return state.verified && state.connected && state.deviceId && ble.isConnected(state.deviceId);
+    return state.verified && state.deviceId && state.device;
   });
   bulkOpenButton.disabled = !ready;
   bulkCloseButton.disabled = !ready;
@@ -134,6 +135,8 @@ async function handleConnect(blind, deviceRequest) {
 
     const state = getState(blind.id);
     if (state.deviceId && state.deviceId !== device.id) {
+      state.verified = false;
+      state.device = null;
       const previousUnsubscribe = notificationUnsubscribers.get(blind.referenceMac);
       if (previousUnsubscribe) previousUnsubscribe();
       notificationUnsubscribers.delete(blind.referenceMac);
@@ -149,15 +152,13 @@ async function handleConnect(blind, deviceRequest) {
       throw new Error(`Protocol changed from ${blind.protocol} to ${conn.protocol}; refusing control`);
     }
     getState(blind.id).deviceId = device.id;
+    getState(blind.id).device = device;
 
     const statusPromise = new Promise((resolve, reject) => {
       verificationTimer = setTimeout(() => reject(new Error('No valid status response; controls remain locked')), 10000);
       unsubscribe = ble.onNotification(device.id, (data) => {
         if (!data) return;
         if (data.type === 'disconnected') {
-          const registeredUnsubscribe = notificationUnsubscribers.get(blind.referenceMac);
-          if (registeredUnsubscribe) registeredUnsubscribe();
-          notificationUnsubscribers.delete(blind.referenceMac);
           updateConnectionStatus(blind.id, false);
           log(`${blind.name} disconnected`);
           reject(new Error(`${blind.name} disconnected while verifying status`));
@@ -189,6 +190,8 @@ async function handleConnect(blind, deviceRequest) {
     const message = err?.message || String(err);
     log(`Connection/verification failed for ${blind.name}: ${message}`);
     window.alert(`Bluetooth pairing failed: ${message}`);
+    getState(blind.id).verified = false;
+    getState(blind.id).device = device || getState(blind.id).device;
     if (unsubscribe) unsubscribe();
     notificationUnsubscribers.delete(blind.referenceMac);
     if (device && ble.isConnected(device.id)) ble.disconnect(device.id);
@@ -201,17 +204,32 @@ async function handleConnect(blind, deviceRequest) {
   }
 }
 
-async function handleCommand(blind, commandFn) {
+async function handleCommand(blind, motionCommandFn, tuissCommandFn = motionCommandFn) {
   const state = getState(blind.id);
   const deviceId = state.deviceId;
-  if (!state.verified || !deviceId || !ble.isConnected(deviceId)) {
-    log(`${blind.name} is not connected and protocol-verified; command not sent`);
+  if (!state.verified || !deviceId || (!state.device && !ble.isConnected(deviceId))) {
+    log(`${blind.name} is not paired and protocol-verified; command not sent`);
     return;
   }
   try {
+    if (!ble.isConnected(deviceId)) {
+      setConnecting(blind.id, true);
+      try {
+        const conn = await ble.connect(state.device);
+        if (blind.protocol && blind.protocol !== conn.protocol) {
+          throw new Error(`Protocol changed from ${blind.protocol} to ${conn.protocol}; refusing control`);
+        }
+        updateConnectionStatus(blind.id, true);
+        log(`Reconnected to ${blind.name}`);
+      } finally {
+        setConnecting(blind.id, false);
+      }
+    }
+    const protocolType = ble.getProtocol(deviceId) || blind.protocol;
+    const commandFn = protocolType === 'tuiss' ? tuissCommandFn : motionCommandFn;
     const cmd = commandFn();
     await ble.sendCommand(deviceId, cmd);
-    log(`Sent command to ${blind.name}`);
+    log(`Sent ${protocolType || 'unknown protocol'} command to ${blind.name}`);
   } catch (err) {
     log(`Command failed: ${err.message}`);
   }
@@ -280,13 +298,13 @@ function createBlindCard(blind) {
   });
 
   card.querySelector('.btn-open').addEventListener('click', () =>
-    handleCommand(blind, protocol.buildOpenCmd));
+    handleCommand(blind, protocol.buildOpenCmd, protocol.buildTuissOpenCmd));
 
   card.querySelector('.btn-stop').addEventListener('click', () =>
-    handleCommand(blind, protocol.buildStopCmd));
+    handleCommand(blind, protocol.buildStopCmd, protocol.buildTuissStopCmd));
 
   card.querySelector('.btn-close').addEventListener('click', () =>
-    handleCommand(blind, protocol.buildCloseCmd));
+    handleCommand(blind, protocol.buildCloseCmd, protocol.buildTuissCloseCmd));
 
   // Position slider with debounce
   let sliderTimeout;
@@ -301,7 +319,11 @@ function createBlindCard(blind) {
     clearTimeout(sliderTimeout);
     sliderTimeout = setTimeout(() => {
       const pct = parseInt(slider.value);
-      handleCommand(blind, () => protocol.buildPositionCmd(pct));
+      handleCommand(
+        blind,
+        () => protocol.buildPositionCmd(pct),
+        () => protocol.buildTuissPositionCmd(pct)
+      );
     }, 300);
   });
 
@@ -324,24 +346,28 @@ export function renderBlinds() {
   updateBulkControls();
 }
 
-async function handleBulkCommand(commandFn, action) {
+async function handleBulkCommand(commandFn, tuissCommandFn, action) {
   const blinds = storage.getBlinds();
   if (!blinds.every(blind => {
     const state = getState(blind.id);
-    return state.verified && state.connected && state.deviceId && ble.isConnected(state.deviceId);
+    return state.verified && state.deviceId && state.device;
   })) {
     log(`${action} ALL requires both blinds to be connected and verified`);
     return;
   }
 
   for (const blind of blinds) {
-    await handleCommand(blind, commandFn);
+    await handleCommand(blind, commandFn, tuissCommandFn);
   }
 }
 
 export function wireBulkControls() {
-  bulkOpenButton.addEventListener('click', () => handleBulkCommand(protocol.buildOpenCmd, 'OPEN'));
-  bulkCloseButton.addEventListener('click', () => handleBulkCommand(protocol.buildCloseCmd, 'CLOSE'));
+  bulkOpenButton.addEventListener('click', () => handleBulkCommand(
+    protocol.buildOpenCmd, protocol.buildTuissOpenCmd, 'OPEN'
+  ));
+  bulkCloseButton.addEventListener('click', () => handleBulkCommand(
+    protocol.buildCloseCmd, protocol.buildTuissCloseCmd, 'CLOSE'
+  ));
 }
 
 function resetBlindState(id) {
