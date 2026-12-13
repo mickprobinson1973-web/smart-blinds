@@ -83,7 +83,12 @@ function init() {
 
 // Register service worker
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    window.location.reload();
+  }, { once: true });
+  navigator.serviceWorker.register('./sw.js').catch(err => {
+    console.error('[SW] Registration failed:', err);
+  });
 }
 
 init();
