@@ -115,16 +115,6 @@ async function handleConnect(blind, deviceRequest) {
   try {
     log(`Choose the device assigned to ${blind.referenceMac}`);
     device = await deviceRequest;
-    if (device.id !== blind.deviceId) {
-      const label = device.name || 'Unnamed BLE device';
-      const confirmed = confirm(
-        `The browser does not expose a BLE MAC address. Confirm that "${label}" is the physical Tuiss blind labeled ${blind.referenceMac}.`
-      );
-      if (!confirmed) {
-        log(`Pairing not confirmed for ${blind.referenceMac}; no commands sent`);
-        return;
-      }
-    }
 
     const alreadyAssigned = storage.getBlinds().find(item =>
       item.referenceMac !== blind.referenceMac && item.deviceId === device.id

@@ -23,9 +23,9 @@ The app identifies the protocol from the service actually exposed by the selecte
 
 ## How to Use
 
-The app shows one card for each configured MAC reference. Tap Connect on a card to open the browser's Bluetooth device picker, choose the blind, and confirm that it carries the physical label shown on that card. Desktop browsers show their own picker UI; Android may display a system sheet instead of a dropdown. Commands stay locked until the expected Tuiss/MotionBlinds service and a valid status response have been verified. Open All and Close All are available only when both cards are verified and connected.
+The app shows one card for each configured MAC reference. Tap Connect on a card to open the browser's Bluetooth device picker and select the blind carrying the physical label shown on that card. Desktop browsers show their own picker UI; Android may display a system sheet instead of a dropdown. Commands stay locked until the expected Tuiss/MotionBlinds service and a valid status response have been verified. Open All and Close All are available only when both cards are verified and connected.
 
-Web Bluetooth intentionally does not expose a peripheral's MAC address. The app therefore cannot compare the selected peripheral's live address against the printed reference: pairing requires your explicit physical-label confirmation. The browser's opaque device ID is saved with each blind assignment, but the browser picker is opened directly from each Connect tap to preserve Android's required user gesture.
+Web Bluetooth intentionally does not expose a peripheral's MAC address, so the app cannot compare the selected peripheral's live address against the printed reference. Match the physical label to the card before selecting it. The browser's opaque device ID is saved with each blind assignment, and the browser picker is opened directly from each Connect tap to preserve Android's required user gesture.
 
 ### Deploy
 
