@@ -46,6 +46,7 @@ function updateConnectionStatus(id, connected) {
   const statusText = card.querySelector('.status-text');
   const controls = card.querySelector('.blind-controls');
   const connectBtn = card.querySelector('.btn-connect');
+  const pairBtn = card.querySelector('.btn-pair');
 
   dot.className = `status-dot ${state.verified ? 'connected' : connected || state.connecting ? 'connecting' : 'disconnected'}`;
   statusText.textContent = state.verified ? 'Verified' : connected ? 'Verifying device...' : state.connecting ? 'Connecting...' : 'Disconnected';
@@ -55,6 +56,7 @@ function updateConnectionStatus(id, connected) {
     connectBtn.textContent = state.connecting ? 'Connecting...' : connected ? 'Reconnect' : 'Connect';
     connectBtn.disabled = state.connecting;
   }
+  if (pairBtn) pairBtn.disabled = state.connecting;
   updateBulkControls();
 }
 
@@ -103,7 +105,7 @@ function updateBattery(id, battery, charging) {
   }
 }
 
-async function handleConnect(blind) {
+async function handleConnect(blind, forcePair = false) {
   const card = document.getElementById(`blind-${blind.id}`);
   const connectBtn = card?.querySelector('.btn-connect');
   let device;
@@ -111,14 +113,21 @@ async function handleConnect(blind) {
   let verificationTimer;
   setConnecting(blind.id, true);
   try {
-    try {
-      device = await ble.getRememberedDevice(blind.deviceId);
-    } catch (err) {
-      log(`Could not restore ${blind.name}'s browser permission (${err.message}); opening device chooser`);
-    }
-    if (!device) {
+    if (forcePair) {
       log(`Choose the device assigned to ${blind.referenceMac}`);
       device = await ble.scanForBlinds();
+    } else {
+      try {
+        device = await ble.getRememberedDevice(blind.deviceId);
+      } catch (err) {
+        log(`Could not restore ${blind.name}'s browser permission (${err.message}); opening device chooser`);
+      }
+      if (!device) {
+        log(`Choose the device assigned to ${blind.referenceMac}`);
+        device = await ble.scanForBlinds();
+      }
+    }
+    if (device) {
       if (device.id !== blind.deviceId) {
         const label = device.name || 'Unnamed BLE device';
         const confirmed = confirm(
@@ -240,7 +249,10 @@ function createBlindCard(blind) {
         <span class="status-text">Disconnected</span>
       </div>
     </div>
-    <button class="btn btn-connect">${blind.deviceId ? 'Reconnect' : 'Connect'}</button>
+    <div class="connection-actions">
+      <button class="btn btn-connect">${blind.deviceId ? 'Reconnect' : 'Connect'}</button>
+      <button class="btn btn-pair">Pair / Change Device</button>
+    </div>
     <div class="blind-controls" style="display:none">
       <div class="position-row">
         <input type="range" min="0" max="100" value="${state.position ?? 0}" class="position-slider">
@@ -261,6 +273,9 @@ function createBlindCard(blind) {
   const connectButton = card.querySelector('.btn-connect');
   connectButton.disabled = !navigator.bluetooth;
   connectButton.addEventListener('click', () => handleConnect(blind));
+  const pairButton = card.querySelector('.btn-pair');
+  pairButton.disabled = !navigator.bluetooth;
+  pairButton.addEventListener('click', () => handleConnect(blind, true));
 
   card.querySelector('.btn-open').addEventListener('click', () =>
     handleCommand(blind, protocol.buildOpenCmd));

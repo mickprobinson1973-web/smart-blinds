@@ -179,6 +179,32 @@ body {
   cursor: not-allowed;
 }
 
+.connection-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.btn-pair {
+  width: 100%;
+  padding: 14px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 0.95rem;
+  background: var(--border);
+  color: var(--text);
+  transition: background 0.15s;
+}
+
+.btn-pair:hover {
+  background: #303550;
+}
+
+.btn-pair:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .btn-small {
   padding: 6px 12px;
   border-radius: 6px;
