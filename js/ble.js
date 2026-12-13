@@ -1,4 +1,4 @@
-import { MOTIONBLINDS, TUISS, buildStatusQuery, parseResponse } from './protocol.js';
+import { MOTIONBLINDS, TUISS, buildStatusQuery, buildTuissTimestamp, parseResponse } from './protocol.js';
 
 const connections = new Map(); // deviceId -> { device, server, cmdChar, notifyChar, protocol }
 const listeners = new Map();  // deviceId -> Set<callback>
@@ -89,7 +89,7 @@ async function connectOnce(device) {
     notifyChar = chars.find(c => c.uuid === MOTIONBLINDS.NOTIFY_CHAR);
   } else {
     notifyChar = chars.find(c => c.uuid === TUISS.NOTIFY_CHAR);
-    cmdChar = chars.find(c => c.properties.write || c.properties.writeWithoutResponse);
+    cmdChar = chars.find(c => c.uuid === TUISS.CMD_CHAR);
   }
 
   console.info('[BLE] Characteristics discovered:', chars.map(({ uuid, properties }) => ({
@@ -139,6 +139,7 @@ async function connectOnce(device) {
 
   if (protocol === 'tuiss') {
     await writeCharacteristic(cmdChar, TUISS.CONNECT_MSG);
+    await writeCharacteristic(cmdChar, buildTuissTimestamp());
   }
 
   return conn;
@@ -165,7 +166,10 @@ export async function sendCommand(deviceId, commandBytes) {
  * Query current status of a connected blind.
  */
 export async function queryStatus(deviceId) {
-  await sendCommand(deviceId, buildStatusQuery());
+  const conn = connections.get(deviceId);
+  if (!conn || !conn.server.connected) throw new Error('Not connected');
+  const command = conn.protocol === 'tuiss' ? TUISS.STATUS_QUERY : buildStatusQuery();
+  await sendCommand(deviceId, command);
 }
 
 /**

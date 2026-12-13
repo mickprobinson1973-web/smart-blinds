@@ -105,6 +105,15 @@ function updateBattery(id, battery, charging) {
   }
 }
 
+function updateBatteryCondition(id, batteryLow) {
+  const card = document.getElementById(`blind-${id}`);
+  const batteryEl = card?.querySelector('.battery-info');
+  if (batteryEl) {
+    batteryEl.textContent = batteryLow ? 'Battery low' : 'Battery OK';
+    batteryEl.style.display = '';
+  }
+}
+
 async function handleConnect(blind, deviceRequest) {
   const card = document.getElementById(`blind-${blind.id}`);
   const connectBtn = card?.querySelector('.btn-connect');
@@ -159,8 +168,9 @@ async function handleConnect(blind, deviceRequest) {
           updatePosition(blind.id, data.position);
         } else if (data.type === 'status') {
           getState(blind.id).verified = true;
-          updatePosition(blind.id, data.position);
-          updateBattery(blind.id, data.battery, data.charging);
+          if (data.position !== undefined) updatePosition(blind.id, data.position);
+          if (data.battery !== undefined) updateBattery(blind.id, data.battery, data.charging);
+          else if (data.batteryLow !== undefined) updateBatteryCondition(blind.id, data.batteryLow);
           updateConnectionStatus(blind.id, true);
           resolve(data);
         }

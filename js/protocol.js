@@ -11,8 +11,10 @@ const MOTIONBLINDS = {
 
 const TUISS = {
   SERVICE: '00010203-0405-0607-0809-0a0b0c0d1910',
+  CMD_CHAR: '00010405-0405-0607-0809-0a0b0c0d1910',
   NOTIFY_CHAR: '00010304-0405-0607-0809-0a0b0c0d1910',
   CONNECT_MSG: new Uint8Array([0xff,0x03,0x03,0x03,0x03,0x78,0x78,0x78,0x78,0x78,0x78]),
+  STATUS_QUERY: new Uint8Array([0xff,0x78,0xea,0x41,0xf0,0x03,0x01]),
 };
 
 // Command prefixes
@@ -80,6 +82,18 @@ export function buildStatusQuery() {
   return buildCommand(CMD.STATUS_QUERY);
 }
 
+export function buildTuissTimestamp(now = new Date()) {
+  return new Uint8Array([
+    0xff, 0x78, 0xea, 0x41, 0x02, 0x00,
+    (now.getFullYear() - 2000) & 0xff,
+    now.getMonth() + 1,
+    now.getDate(),
+    now.getHours(),
+    now.getMinutes(),
+    now.getSeconds(),
+  ]);
+}
+
 /**
  * Parse a notification response from the blind.
  * Returns null if the response format is not recognized.
@@ -91,6 +105,16 @@ export function parseResponse(dataView) {
   const b1 = dataView.getUint8(1);
   const b2 = dataView.getUint8(2);
   const b3 = dataView.getUint8(3);
+
+  // Tuiss battery/status response: FF 01 02 03 D4 [battery state] ...
+  if (b0 === 0xff && b1 === 0x01 && b2 === 0x02 && b3 === 0x03 &&
+      dataView.byteLength >= 5 && dataView.getUint8(4) === 0xd4) {
+    return {
+      type: 'status',
+      protocol: 'tuiss',
+      batteryLow: dataView.byteLength < 6 || dataView.getUint8(5) >= 10,
+    };
+  }
 
   // Feedback response: 07 04 04 02
   if (b0 === 0x07 && b1 === 0x04 && b2 === 0x04 && b3 === 0x02 && dataView.byteLength >= 8) {

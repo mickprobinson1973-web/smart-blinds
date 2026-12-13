@@ -119,7 +119,7 @@ smart-blinds/
 | Command Characteristic | `00010405-0405-0607-0809-0a0b0c0d1910` |
 | Notification Characteristic | `00010304-0405-0607-0809-0a0b0c0d1910` |
 
-Uses a connection handshake message (`ff03030303787878787878`) before commands.
+Uses a connection handshake (`ff03030303787878787878`) and timestamp before commands. The app queries Tuiss battery/status with `ff78ea41f00301`; MotionBlinds uses its separate encrypted status query. Tuiss status replies are validated independently from MotionBlinds position/battery packets.
 
 ## Scheduling
 
