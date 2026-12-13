@@ -2,6 +2,8 @@ import { MOTIONBLINDS, TUISS, buildStatusQuery, buildTuissTimestamp, parseRespon
 
 const connections = new Map(); // deviceId -> { device, server, cmdChar, notifyChar, protocol }
 const listeners = new Map();  // deviceId -> Set<callback>
+const pendingConnections = new Map();
+const pendingWrites = new Map();
 
 /**
  * Scan for blinds using Web Bluetooth.
@@ -31,26 +33,41 @@ export async function scanForBlinds() {
  * Connect to a blind device and discover services.
  */
 export async function connect(device) {
+  const pending = pendingConnections.get(device.id);
+  if (pending) {
+    return pending;
+  }
+
   if (connections.has(device.id)) {
     return connections.get(device.id);
   }
 
-  let lastError;
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    try {
-      return await connectOnce(device);
-    } catch (err) {
-      lastError = err;
-      console.warn(`[BLE] Connection attempt ${attempt} failed:`, err);
-      if (device.gatt?.connected) {
-        try { device.gatt.disconnect(); } catch {}
-      }
-      if (attempt < 3) {
-        await new Promise(resolve => setTimeout(resolve, 800 * attempt));
+  const connectionPromise = (async () => {
+    let lastError;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        return await connectOnce(device);
+      } catch (err) {
+        lastError = err;
+        console.warn(`[BLE] Connection attempt ${attempt} failed:`, err);
+        if (device.gatt?.connected) {
+          try { device.gatt.disconnect(); } catch {}
+        }
+        if (attempt < 3) {
+          await new Promise(resolve => setTimeout(resolve, 800 * attempt));
+        }
       }
     }
+    throw lastError;
+  })();
+  pendingConnections.set(device.id, connectionPromise);
+  try {
+    return await connectionPromise;
+  } finally {
+    if (pendingConnections.get(device.id) === connectionPromise) {
+      pendingConnections.delete(device.id);
+    }
   }
-  throw lastError;
 }
 
 async function connectOnce(device) {
@@ -138,8 +155,8 @@ async function connectOnce(device) {
   device.addEventListener('gattserverdisconnected', handleDisconnect);
 
   if (protocol === 'tuiss') {
-    await writeCharacteristic(cmdChar, TUISS.CONNECT_MSG);
-    await writeCharacteristic(cmdChar, buildTuissTimestamp());
+    await queueWrite(device.id, cmdChar, TUISS.CONNECT_MSG);
+    await queueWrite(device.id, cmdChar, buildTuissTimestamp());
   }
 
   return conn;
@@ -153,13 +170,29 @@ async function writeCharacteristic(characteristic, value) {
   }
 }
 
+async function queueWrite(deviceId, characteristic, value) {
+  const previous = pendingWrites.get(deviceId) || Promise.resolve();
+  const write = previous.catch(() => {}).then(() => writeCharacteristic(characteristic, value));
+  pendingWrites.set(deviceId, write);
+  try {
+    await write;
+  } finally {
+    if (pendingWrites.get(deviceId) === write) {
+      pendingWrites.delete(deviceId);
+    }
+  }
+}
+
 /**
  * Send a command to a connected blind.
  */
 export async function sendCommand(deviceId, commandBytes) {
+  const pendingConnection = pendingConnections.get(deviceId);
+  if (pendingConnection) await pendingConnection;
+
   const conn = connections.get(deviceId);
   if (!conn || !conn.server.connected) throw new Error('Not connected');
-  await writeCharacteristic(conn.cmdChar, commandBytes);
+  await queueWrite(deviceId, conn.cmdChar, commandBytes);
 }
 
 /**

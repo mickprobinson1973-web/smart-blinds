@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { connect, disconnect, queryStatus } from '../js/ble.js';
+import { connect, disconnect, queryStatus, sendCommand } from '../js/ble.js';
 import {
   buildTuissCloseCmd,
   buildTuissOpenCmd,
@@ -66,10 +66,19 @@ test('builds Tuiss open, close, stop, and position commands', () => {
 
 test('connects to Tuiss with its handshake, timestamp, and status query', async () => {
   const writes = [];
+  let activeWrites = 0;
+  let overlappingWrites = false;
+  let connectionCount = 0;
   const commandCharacteristic = {
     uuid: TUISS.CMD_CHAR,
     properties: { write: true, writeWithoutResponse: false },
-    writeValueWithResponse: async value => writes.push([...value]),
+    writeValueWithResponse: async value => {
+      activeWrites++;
+      if (activeWrites > 1) overlappingWrites = true;
+      await new Promise(resolve => setTimeout(resolve, 2));
+      writes.push([...value]);
+      activeWrites--;
+    },
   };
   const notifyCharacteristic = {
     uuid: TUISS.NOTIFY_CHAR,
@@ -94,16 +103,29 @@ test('connects to Tuiss with its handshake, timestamp, and status query', async 
   const device = {
     id: 'ts5200-test',
     name: 'TS5200',
-    gatt: { connect: async () => server },
+    gatt: { connect: async () => {
+      connectionCount++;
+      return server;
+    } },
     addEventListener() {},
     removeEventListener() {},
   };
 
-  await connect(device);
-  await queryStatus(device.id);
+  const [firstConnection, secondConnection] = await Promise.all([
+    connect(device),
+    connect(device),
+  ]);
+  assert.equal(firstConnection, secondConnection);
+  await Promise.all([
+    queryStatus(device.id),
+    sendCommand(device.id, new Uint8Array([0x01])),
+  ]);
 
   assert.deepEqual(writes[0], [...TUISS.CONNECT_MSG]);
   assert.deepEqual(writes[1].slice(0, 6), [0xff, 0x78, 0xea, 0x41, 0x02, 0x00]);
   assert.deepEqual(writes[2], [...TUISS.STATUS_QUERY]);
+  assert.deepEqual(writes[3], [0x01]);
+  assert.equal(connectionCount, 1);
+  assert.equal(overlappingWrites, false);
   disconnect(device.id);
 });
