@@ -66,6 +66,7 @@ test('builds Tuiss open, close, stop, and position commands', () => {
 
 test('connects to Tuiss with its handshake, timestamp, and status query', async () => {
   const writes = [];
+  const operations = [];
   let writeWithResponseCount = 0;
   let writeWithoutResponseCount = 0;
   let activeWrites = 0;
@@ -80,6 +81,7 @@ test('connects to Tuiss with its handshake, timestamp, and status query', async 
       if (activeWrites > 1) overlappingWrites = true;
       await new Promise(resolve => setTimeout(resolve, 2));
       writes.push([...value]);
+      operations.push([...value]);
       activeWrites--;
     },
     writeValueWithoutResponse: async () => {
@@ -89,7 +91,10 @@ test('connects to Tuiss with its handshake, timestamp, and status query', async 
   const notifyCharacteristic = {
     uuid: TUISS.NOTIFY_CHAR,
     properties: { notify: true },
-    startNotifications: async () => notifyCharacteristic,
+    startNotifications: async () => {
+      operations.push('start-notifications');
+      return notifyCharacteristic;
+    },
     addEventListener() {},
   };
   const service = {
@@ -131,6 +136,11 @@ test('connects to Tuiss with its handshake, timestamp, and status query', async 
   assert.deepEqual(writes[1].slice(0, 6), [0xff, 0x78, 0xea, 0x41, 0x02, 0x00]);
   assert.deepEqual(writes[2], [...TUISS.STATUS_QUERY]);
   assert.deepEqual(writes[3], [0x01]);
+  assert.deepEqual(operations.slice(0, 3), [
+    [...TUISS.CONNECT_MSG],
+    writes[1],
+    'start-notifications',
+  ]);
   assert.equal(connectionCount, 1);
   assert.equal(overlappingWrites, false);
   assert.equal(writeWithResponseCount, 4);

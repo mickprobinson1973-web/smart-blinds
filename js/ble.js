@@ -127,6 +127,11 @@ async function connectOnce(device) {
     throw new Error(`The ${protocol} service has no notification characteristic`);
   }
 
+  if (protocol === 'tuiss') {
+    await queueWrite(device.id, cmdChar, TUISS.CONNECT_MSG);
+    await queueWrite(device.id, cmdChar, buildTuissTimestamp());
+  }
+
   await notifyChar.startNotifications();
   notifyChar.addEventListener('characteristicvaluechanged', (event) => {
     const dataView = event.target.value;
@@ -153,11 +158,6 @@ async function connectOnce(device) {
   };
   conn.handleDisconnect = handleDisconnect;
   device.addEventListener('gattserverdisconnected', handleDisconnect);
-
-  if (protocol === 'tuiss') {
-    await queueWrite(device.id, cmdChar, TUISS.CONNECT_MSG);
-    await queueWrite(device.id, cmdChar, buildTuissTimestamp());
-  }
 
   return conn;
 }
