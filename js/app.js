@@ -44,7 +44,13 @@ function showSetupGuide(envInfo) {
   }
 
   // Unsupported browser (Firefox, etc.)
-  banner.innerHTML = 'Web Bluetooth is not supported in this browser. Use <strong>Chrome</strong> on desktop/Android.';
+  if (!window.isSecureContext) {
+    banner.innerHTML = 'Web Bluetooth requires HTTPS. Open the GitHub Pages URL instead of a local or HTTP address.';
+  } else if (!navigator.bluetooth) {
+    banner.innerHTML = 'Chrome cannot access Web Bluetooth here. Enable Android Bluetooth and Chrome location services, then reload. If Chrome still blocks it, update Chrome.';
+  } else {
+    banner.innerHTML = 'Web Bluetooth is not supported in this browser. Use <strong>Chrome</strong> on desktop/Android.';
+  }
   banner.style.display = '';
 }
 

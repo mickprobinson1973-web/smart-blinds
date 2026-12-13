@@ -9,6 +9,16 @@ const listeners = new Map();  // deviceId -> Set<callback>
  * Finds a device advertising either supported service.
  */
 export async function scanForBlinds() {
+  if (!window.isSecureContext) {
+    throw new Error('Web Bluetooth requires HTTPS. Open this app using the GitHub Pages HTTPS URL.');
+  }
+  if (!navigator.bluetooth) {
+    throw new Error('Chrome Web Bluetooth is unavailable. Enable Bluetooth in Android settings, open the site in Chrome, and reload.');
+  }
+  if (typeof navigator.bluetooth.requestDevice !== 'function') {
+    throw new Error('This browser does not expose Web Bluetooth. Update Chrome or enable Web Bluetooth in browser settings.');
+  }
+
   const device = await navigator.bluetooth.requestDevice({
     acceptAllDevices: true,
     optionalServices: [MOTIONBLINDS.SERVICE, TUISS.SERVICE],
