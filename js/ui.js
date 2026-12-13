@@ -14,7 +14,7 @@ const bulkOpenButton = document.getElementById('btn-open-all');
 const bulkCloseButton = document.getElementById('btn-close-all');
 
 function defaultState() {
-  return { position: null, battery: null, charging: false, connected: false, verified: false, connecting: false, deviceId: null, device: null };
+  return { position: null, battery: null, charging: false, connected: false, verified: false, controlReady: false, connecting: false, deviceId: null, device: null };
 }
 
 export function log(msg) {
@@ -49,10 +49,10 @@ function updateConnectionStatus(id, connected) {
 
   dot.className = `status-dot ${state.verified && connected ? 'connected' : connected || state.connecting ? 'connecting' : 'disconnected'}`;
   statusText.textContent = state.verified
-    ? connected ? 'Verified' : state.connecting ? 'Reconnecting...' : 'Paired; reconnects on use'
+    ? !state.controlReady ? 'Movement limits required' : connected ? 'Verified' : state.connecting ? 'Reconnecting...' : 'Paired; reconnects on use'
     : connected ? 'Verifying device...' : state.connecting ? 'Connecting...' : 'Disconnected';
 
-  if (controls) controls.style.display = state.verified ? '' : 'none';
+  if (controls) controls.style.display = state.verified && state.controlReady ? '' : 'none';
   if (connectBtn) {
     connectBtn.textContent = state.connecting ? 'Connecting...' : connected || state.verified ? 'Reconnect' : 'Connect';
     connectBtn.disabled = state.connecting;
@@ -65,7 +65,7 @@ function updateBulkControls() {
   const blinds = storage.getBlinds();
   const ready = blinds.length > 0 && blinds.every(blind => {
     const state = getState(blind.id);
-    return state.verified && state.deviceId && state.device;
+    return state.verified && state.controlReady && state.deviceId && state.device;
   });
   bulkOpenButton.disabled = !ready;
   bulkCloseButton.disabled = !ready;
@@ -136,6 +136,7 @@ async function handleConnect(blind, deviceRequest) {
     const state = getState(blind.id);
     if (state.deviceId && state.deviceId !== device.id) {
       state.verified = false;
+      state.controlReady = false;
       state.device = null;
       const previousUnsubscribe = notificationUnsubscribers.get(blind.referenceMac);
       if (previousUnsubscribe) previousUnsubscribe();
@@ -167,15 +168,24 @@ async function handleConnect(blind, deviceRequest) {
         log(`${blind.name}: ${JSON.stringify(data)}`);
         if (data.type === 'feedback') {
           updatePosition(blind.id, data.position);
+          if (data.protocol === 'motionblinds') {
+            getState(blind.id).controlReady = data.endPositionsSet;
+            updateConnectionStatus(blind.id, true);
+          }
         } else if (data.type === 'position') {
           updatePosition(blind.id, data.position);
           log(`${blind.name} position: ${data.position.toFixed(1)}% open`);
         } else if (data.type === 'status') {
-          getState(blind.id).verified = true;
+          const state = getState(blind.id);
+          state.verified = true;
+          state.controlReady = data.protocol !== 'motionblinds' || data.endPositionsSet;
           if (data.position !== undefined) updatePosition(blind.id, data.position);
           if (data.battery !== undefined) updateBattery(blind.id, data.battery, data.charging);
           else if (data.batteryLow !== undefined) updateBatteryCondition(blind.id, data.batteryLow);
           updateConnectionStatus(blind.id, true);
+          if (data.protocol === 'motionblinds' && !state.controlReady) {
+            log(`${blind.name}: movement limits are not set; commission the motor in the MotionBlinds app`);
+          }
           resolve(data);
         }
       });
@@ -188,12 +198,16 @@ async function handleConnect(blind, deviceRequest) {
     await ble.queryStatus(device.id);
     setTimeout(() => {
       if (ble.isConnected(device.id) && !getState(blind.id).verified) {
-        ble.queryStatus(device.id).catch(() => {});
+        ble.queryStatus(device.id).catch(err =>
+          log(`Status retry failed for ${blind.name}: ${err.message}`)
+        );
       }
     }, 750);
     setTimeout(() => {
       if (ble.isConnected(device.id) && !getState(blind.id).verified) {
-        ble.queryStatus(device.id).catch(() => {});
+        ble.queryStatus(device.id).catch(err =>
+          log(`Status retry failed for ${blind.name}: ${err.message}`)
+        );
       }
     }, 2250);
     await statusPromise;
@@ -205,6 +219,7 @@ async function handleConnect(blind, deviceRequest) {
     log(`Connection/verification failed for ${blind.name}: ${message}`);
     window.alert(`Bluetooth pairing failed: ${message}`);
     getState(blind.id).verified = false;
+    getState(blind.id).controlReady = false;
     getState(blind.id).device = device || getState(blind.id).device;
     if (unsubscribe) unsubscribe();
     notificationUnsubscribers.delete(blind.referenceMac);
@@ -221,7 +236,7 @@ async function handleConnect(blind, deviceRequest) {
 async function handleCommand(blind, motionCommandFn, tuissCommandFn = motionCommandFn) {
   const state = getState(blind.id);
   const deviceId = state.deviceId;
-  if (!state.verified || !deviceId || (!state.device && !ble.isConnected(deviceId))) {
+  if (!state.verified || !state.controlReady || !deviceId || (!state.device && !ble.isConnected(deviceId))) {
     log(`${blind.name} is not paired and protocol-verified; command not sent`);
     return;
   }
@@ -376,7 +391,7 @@ async function handleBulkCommand(commandFn, tuissCommandFn, action) {
   const blinds = storage.getBlinds();
   if (!blinds.every(blind => {
     const state = getState(blind.id);
-    return state.verified && state.deviceId && state.device;
+    return state.verified && state.controlReady && state.deviceId && state.device;
   })) {
     log(`${action} ALL requires both blinds to be connected and verified`);
     return;

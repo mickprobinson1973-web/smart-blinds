@@ -1,4 +1,4 @@
-import { aesEcbEncrypt } from './crypto.js';
+import { aesEcbDecrypt, aesEcbEncrypt } from './crypto.js';
 
 // MotionBlinds BLE protocol constants
 const AES_KEY = new TextEncoder().encode('a3q8r8c135sqbn66');
@@ -27,61 +27,66 @@ const CMD = {
   FAVORITE:     [0x03,0x02,0x03,0x06],
   POSITION:     [0x05,0x02,0x04,0x40],
   STATUS_QUERY: [0x03,0x05,0x0f,0x02],
+  SET_KEY:      [0x02,0xc0,0x01],
 };
 
-function encryptTimestamp() {
-  const now = new Date();
-  // Build timestamp bytes: year(2), month, day, hour, minute, second, ms(2)
-  const year = now.getFullYear();
-  const plaintext = new Uint8Array(16);
-  plaintext[0] = (year >> 8) & 0xff;
-  plaintext[1] = year & 0xff;
-  plaintext[2] = now.getMonth() + 1;
-  plaintext[3] = now.getDate();
-  plaintext[4] = now.getHours();
-  plaintext[5] = now.getMinutes();
-  plaintext[6] = now.getSeconds();
-  const ms = now.getMilliseconds();
-  plaintext[7] = (ms >> 8) & 0xff;
-  plaintext[8] = ms & 0xff;
-  // Bytes 9-15 remain 0
-  return aesEcbEncrypt(AES_KEY, plaintext);
+function motionTimestamp(now) {
+  const milliseconds = now.getMilliseconds();
+  return new Uint8Array([
+    now.getFullYear() % 100,
+    now.getMonth() + 1,
+    now.getDate(),
+    now.getHours(),
+    now.getMinutes(),
+    now.getSeconds(),
+    milliseconds >> 8,
+    milliseconds & 0xff,
+  ]);
 }
 
-function buildCommand(prefix, extraBytes) {
-  const ts = encryptTimestamp();
-  const cmd = new Uint8Array(prefix.length + (extraBytes ? extraBytes.length : 0) + ts.length);
-  cmd.set(prefix, 0);
-  if (extraBytes) {
-    cmd.set(extraBytes, prefix.length);
+function buildMotionCommand(prefix, extraBytes = [], now = new Date()) {
+  const message = new Uint8Array(prefix.length + extraBytes.length + 8);
+  message.set(prefix, 0);
+  message.set(extraBytes, prefix.length);
+  message.set(motionTimestamp(now), prefix.length + extraBytes.length);
+
+  const paddingLength = 16 - (message.length % 16);
+  if (message.length + paddingLength > 16) {
+    throw new RangeError('MotionBlinds command exceeds one encrypted block');
   }
-  cmd.set(ts, prefix.length + (extraBytes ? extraBytes.length : 0));
-  return cmd;
+  const padded = new Uint8Array(16);
+  padded.set(message);
+  padded.fill(paddingLength, message.length);
+  return aesEcbEncrypt(AES_KEY, padded);
 }
 
-export function buildOpenCmd() {
-  return buildCommand(CMD.OPEN);
+export function buildOpenCmd(now) {
+  return buildMotionCommand(CMD.OPEN, [], now);
 }
 
-export function buildCloseCmd() {
-  return buildCommand(CMD.CLOSE);
+export function buildCloseCmd(now) {
+  return buildMotionCommand(CMD.CLOSE, [], now);
 }
 
-export function buildStopCmd() {
-  return buildCommand(CMD.STOP);
+export function buildStopCmd(now) {
+  return buildMotionCommand(CMD.STOP, [], now);
 }
 
-export function buildFavoriteCmd() {
-  return buildCommand(CMD.FAVORITE);
+export function buildFavoriteCmd(now) {
+  return buildMotionCommand(CMD.FAVORITE, [], now);
 }
 
-export function buildPositionCmd(percent) {
-  const pct = Math.max(0, Math.min(100, Math.round(percent)));
-  return buildCommand(CMD.POSITION, [pct, 0x00]);
+export function buildPositionCmd(openPercent, now) {
+  const pct = Math.max(0, Math.min(100, Math.round(openPercent)));
+  return buildMotionCommand(CMD.POSITION, [100 - pct, 0x00], now);
 }
 
-export function buildStatusQuery() {
-  return buildCommand(CMD.STATUS_QUERY);
+export function buildStatusQuery(now) {
+  return buildMotionCommand(CMD.STATUS_QUERY, [], now);
+}
+
+export function buildMotionSetKeyCmd(now) {
+  return buildMotionCommand(CMD.SET_KEY, [], now);
 }
 
 export function buildTuissTimestamp(now = new Date()) {
@@ -118,11 +123,56 @@ export function buildTuissStopCmd() {
   return TUISS.STOP;
 }
 
+function rawHex(dataView) {
+  const bytes = [];
+  for (let i = 0; i < dataView.byteLength; i++) {
+    bytes.push(dataView.getUint8(i).toString(16).padStart(2, '0'));
+  }
+  return bytes.join(' ');
+}
+
+function decryptMotionResponse(dataView) {
+  const ciphertext = new Uint8Array(
+    dataView.buffer,
+    dataView.byteOffset,
+    dataView.byteLength
+  );
+  const plaintext = aesEcbDecrypt(AES_KEY, ciphertext);
+  const paddingLength = plaintext[plaintext.length - 1];
+  if (paddingLength < 1 || paddingLength > 16) {
+    throw new Error('Invalid MotionBlinds padding');
+  }
+  for (let i = plaintext.length - paddingLength; i < plaintext.length; i++) {
+    if (plaintext[i] !== paddingLength) {
+      throw new Error('Invalid MotionBlinds padding');
+    }
+  }
+  return plaintext.subarray(0, plaintext.length - paddingLength);
+}
+
 /**
  * Parse a notification response from the blind.
- * Returns null if the response format is not recognized.
+ * MotionBlinds notifications are AES encrypted; Tuiss notifications are raw.
  */
-export function parseResponse(dataView) {
+export function parseResponse(dataView, protocol) {
+  if (protocol === 'motionblinds') {
+    try {
+      const plaintext = decryptMotionResponse(dataView);
+      dataView = new DataView(
+        plaintext.buffer,
+        plaintext.byteOffset,
+        plaintext.byteLength
+      );
+    } catch (error) {
+      return {
+        type: 'unknown',
+        protocol: 'motionblinds',
+        raw: rawHex(dataView),
+        error: error.message,
+      };
+    }
+  }
+
   if (dataView.byteLength < 4) return null;
 
   const b0 = dataView.getUint8(0);
@@ -175,32 +225,31 @@ export function parseResponse(dataView) {
   if (b0 === 0x07 && b1 === 0x04 && b2 === 0x04 && b3 === 0x02 && dataView.byteLength >= 8) {
     return {
       type: 'feedback',
-      position: dataView.getUint8(6),
+      protocol: 'motionblinds',
+      position: 100 - dataView.getUint8(6),
       tilt: dataView.getUint8(7),
+      endPositionsSet: (dataView.getUint8(4) & 0x0c) === 0x0c,
     };
   }
 
   // Status response: 12 04 0f 02
   if (b0 === 0x12 && b1 === 0x04 && b2 === 0x0f && b3 === 0x02 && dataView.byteLength >= 18) {
     const batteryByte = dataView.getUint8(17);
-    const battery = batteryByte & 0x7f;
-    const position = dataView.getUint8(14);
+    const battery = Math.min(batteryByte & 0x7f, 100);
+    const position = dataView.getUint8(6);
     if (battery > 100 || position > 100) return null;
     return {
       type: 'status',
+      protocol: 'motionblinds',
       battery,
       charging: !!(batteryByte & 0x80),
       speed: dataView.getUint8(12),
-      position,
+      position: 100 - position,
+      endPositionsSet: (dataView.getUint8(4) & 0x0c) === 0x0c,
     };
   }
 
-  // Unknown response - return raw bytes for debugging
-  const bytes = [];
-  for (let i = 0; i < dataView.byteLength; i++) {
-    bytes.push(dataView.getUint8(i).toString(16).padStart(2, '0'));
-  }
-  return { type: 'unknown', raw: bytes.join(' ') };
+  return { type: 'unknown', protocol, raw: rawHex(dataView) };
 }
 
 export { MOTIONBLINDS, TUISS };

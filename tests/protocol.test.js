@@ -1,15 +1,31 @@
 import assert from 'node:assert/strict';
+import { createCipheriv } from 'node:crypto';
 import test from 'node:test';
 import { connect, disconnect, queryPosition, queryStatus, sendCommand } from '../js/ble.js';
+import { aesEcbDecrypt } from '../js/crypto.js';
 import {
+  buildCloseCmd,
+  buildMotionSetKeyCmd,
+  buildOpenCmd,
+  buildPositionCmd,
+  buildStatusQuery,
+  buildStopCmd,
   buildTuissCloseCmd,
   buildTuissOpenCmd,
   buildTuissPositionCmd,
   buildTuissStopCmd,
   buildTuissTimestamp,
+  MOTIONBLINDS,
   TUISS,
   parseResponse,
 } from '../js/protocol.js';
+
+const MOTION_KEY = new TextEncoder().encode('a3q8r8c135sqbn66');
+
+function encryptMotionPayload(payload) {
+  const cipher = createCipheriv('aes-128-ecb', Buffer.from(MOTION_KEY), null);
+  return Buffer.concat([cipher.update(Buffer.from(payload)), cipher.final()]);
+}
 
 test('builds a Tuiss timestamp command', () => {
   const timestamp = buildTuissTimestamp(new Date(2026, 11, 13, 20, 45, 9));
@@ -18,6 +34,70 @@ test('builds a Tuiss timestamp command', () => {
     0xff, 0x78, 0xea, 0x41, 0x02, 0x00,
     0x1a, 0x0c, 0x0d, 0x14, 0x2d, 0x09,
   ]);
+});
+
+test('builds encrypted MotionBlinds commands with protocol timestamp and padding', () => {
+  const now = new Date(2026, 11, 13, 20, 45, 9, 123);
+  const timestamp = [0x1a, 0x0c, 0x0d, 0x14, 0x2d, 0x09, 0x00, 0x7b];
+  const cases = [
+    [buildOpenCmd(now), [0x03, 0x02, 0x03, 0x01, ...timestamp]],
+    [buildCloseCmd(now), [0x03, 0x02, 0x03, 0x02, ...timestamp]],
+    [buildStopCmd(now), [0x03, 0x02, 0x03, 0x03, ...timestamp]],
+    [buildPositionCmd(75, now), [0x05, 0x02, 0x04, 0x40, 25, 0, ...timestamp]],
+    [buildStatusQuery(now), [0x03, 0x05, 0x0f, 0x02, ...timestamp]],
+    [buildMotionSetKeyCmd(now), [0x02, 0xc0, 0x01, ...timestamp]],
+  ];
+
+  for (const [command, plaintext] of cases) {
+    assert.deepEqual([...command], [...encryptMotionPayload(plaintext)]);
+  }
+});
+
+test('decrypts and parses MotionBlinds feedback and status notifications', () => {
+  const feedback = Uint8Array.from(Buffer.from('244e1d963ebdc5453f43e896465b5bcf', 'hex'));
+  assert.deepEqual(
+    parseResponse(new DataView(feedback.buffer, feedback.byteOffset, feedback.byteLength), 'motionblinds'),
+    {
+      type: 'feedback',
+      protocol: 'motionblinds',
+      position: 11,
+      tilt: 180,
+      endPositionsSet: true,
+    }
+  );
+
+  const status = new Uint8Array(18);
+  status.set([0x12, 0x04, 0x0f, 0x02, 0x0c, 0, 50, 0]);
+  status[12] = 2;
+  status[17] = 0xda;
+  const encryptedStatus = encryptMotionPayload(status);
+  assert.deepEqual(
+    parseResponse(new DataView(
+      encryptedStatus.buffer,
+      encryptedStatus.byteOffset,
+      encryptedStatus.byteLength
+    ), 'motionblinds'),
+    {
+      type: 'status',
+      protocol: 'motionblinds',
+      battery: 90,
+      charging: true,
+      speed: 2,
+      position: 50,
+      endPositionsSet: true,
+    }
+  );
+
+  status[4] = 0;
+  const statusWithoutLimits = encryptMotionPayload(status);
+  assert.equal(
+    parseResponse(new DataView(
+      statusWithoutLimits.buffer,
+      statusWithoutLimits.byteOffset,
+      statusWithoutLimits.byteLength
+    ), 'motionblinds').endPositionsSet,
+    false
+  );
 });
 
 test('recognizes the TS5200 Tuiss status response', () => {
@@ -166,5 +246,57 @@ test('connects to Tuiss with its handshake, timestamp, and status query', async 
   assert.equal(overlappingWrites, false);
   assert.equal(writeWithResponseCount, 0);
   assert.equal(writeWithoutResponseCount, 5);
+  disconnect(device.id);
+});
+
+test('initializes MotionBlinds after enabling notifications', async () => {
+  const writes = [];
+  const operations = [];
+  const commandCharacteristic = {
+    uuid: MOTIONBLINDS.CMD_CHAR,
+    properties: { write: true, writeWithoutResponse: true },
+    writeValueWithoutResponse: async value => {
+      writes.push([...value]);
+      operations.push('set-key');
+    },
+    writeValueWithResponse: async () => {
+      assert.fail('MotionBlinds commands should use write without response');
+    },
+  };
+  const notifyCharacteristic = {
+    uuid: MOTIONBLINDS.NOTIFY_CHAR,
+    properties: { notify: true },
+    startNotifications: async () => {
+      operations.push('start-notifications');
+      return notifyCharacteristic;
+    },
+    addEventListener() {},
+  };
+  const service = {
+    getCharacteristics: async () => [commandCharacteristic, notifyCharacteristic],
+  };
+  const server = {
+    connected: true,
+    getPrimaryService: async uuid => {
+      if (uuid === MOTIONBLINDS.SERVICE) return service;
+      throw new Error('Service not found');
+    },
+    disconnect() {
+      server.connected = false;
+    },
+  };
+  const device = {
+    id: 'motionblinds-test',
+    name: 'MotionBlinds',
+    gatt: { connect: async () => server },
+    addEventListener() {},
+    removeEventListener() {},
+  };
+
+  const connection = await connect(device);
+  assert.equal(connection.protocol, 'motionblinds');
+  assert.deepEqual(operations, ['start-notifications', 'set-key']);
+  const plaintext = aesEcbDecrypt(MOTION_KEY, Uint8Array.from(writes[0]));
+  assert.deepEqual([...plaintext.slice(0, 3)], [0x02, 0xc0, 0x01]);
   disconnect(device.id);
 });

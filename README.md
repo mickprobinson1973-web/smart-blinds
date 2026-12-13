@@ -95,9 +95,9 @@ smart-blinds/
 | Command Characteristic | `d973f2e2-b19e-11e2-9e96-0800200c9a66` |
 | Notification Characteristic | `d973f2e1-b19e-11e2-9e96-0800200c9a66` |
 
-**Encryption**: AES-128 ECB with a static key. Every command appends an AES-encrypted timestamp block.
+**Encryption**: AES-128 ECB with the protocol key `a3q8r8c135sqbn66`. The complete command prefix, optional command data, and local timestamp (`YY MM DD HH MM SS msec`) are PKCS#7-padded and encrypted together. Notifications are encrypted with the same key.
 
-**Commands** (hex prefix + encrypted timestamp):
+**Decrypted command prefixes** (the complete prefix/data/timestamp payload is encrypted):
 
 | Action | Prefix |
 |--------|--------|
@@ -111,7 +111,9 @@ smart-blinds/
 - `07040402...` — position/tilt feedback
 - `12040f02...` — full status (battery %, charging, speed, position)
 
-### Tuiss (fallback)
+The client enables notifications, sends the encrypted `02c001` set-key command, then retries the status query until it receives a status response. Open/close/position controls unlock only when the status confirms both travel limits are configured. Position is `0` fully open and `100` fully closed on the wire, so the app inverts its open-percentage slider value. The BLE characteristic supports write-without-response, which the maintained implementation uses. No checksum or monotonic command counter is present in the documented packet format.
+
+### Tuiss SmartView / Blinds2Go SmartView
 
 | Component | UUID |
 |-----------|------|
@@ -119,7 +121,9 @@ smart-blinds/
 | Command Characteristic | `00010405-0405-0607-0809-0a0b0c0d1910` |
 | Notification Characteristic | `00010304-0405-0607-0809-0a0b0c0d1910` |
 
-Uses a connection handshake (`ff03030303787878787878`) and timestamp before commands. The app queries Tuiss battery/status with `ff78ea41f00301` and uses Tuiss's `ff78ea41bf03` position-command format. Controls reconnect the selected blind on demand if its BLE connection idles out. MotionBlinds uses its separate encrypted status and control commands.
+The Tuiss and Blinds2Go SmartView devices documented by the community integration use this same raw protocol when they expose the service above. A connection handshake (`ff03030303787878787878`) and timestamp precede commands. Open is position `0000`; close is `e803`; the position value is `(100 - openPercent) * 10`, little-endian, after prefix `ff78ea41bf03`. Stop is `ff78ea415f0301`. Battery/status query is `ff78ea41f00301`; current-position query is `ff78ea41d10301`. These command frames are not AES-encrypted and expose no checksum or monotonic counter.
+
+Complete motor commissioning in the Tuiss SmartView app before using BLE movement. The community integration reports tested compatibility with Tuiss TS3000, TS5200/TS5300, TS2600/TS2900/TS5001/TS5101 and corresponding Blinds2Go SmartView motors; service UUID detection remains the actual app-side protocol check. Controls reconnect the selected blind on demand if its BLE connection idles out.
 
 ## Scheduling
 
