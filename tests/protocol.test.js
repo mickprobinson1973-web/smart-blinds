@@ -66,18 +66,24 @@ test('builds Tuiss open, close, stop, and position commands', () => {
 
 test('connects to Tuiss with its handshake, timestamp, and status query', async () => {
   const writes = [];
+  let writeWithResponseCount = 0;
+  let writeWithoutResponseCount = 0;
   let activeWrites = 0;
   let overlappingWrites = false;
   let connectionCount = 0;
   const commandCharacteristic = {
     uuid: TUISS.CMD_CHAR,
-    properties: { write: true, writeWithoutResponse: false },
+    properties: { write: true, writeWithoutResponse: true },
     writeValueWithResponse: async value => {
+      writeWithResponseCount++;
       activeWrites++;
       if (activeWrites > 1) overlappingWrites = true;
       await new Promise(resolve => setTimeout(resolve, 2));
       writes.push([...value]);
       activeWrites--;
+    },
+    writeValueWithoutResponse: async () => {
+      writeWithoutResponseCount++;
     },
   };
   const notifyCharacteristic = {
@@ -127,5 +133,7 @@ test('connects to Tuiss with its handshake, timestamp, and status query', async 
   assert.deepEqual(writes[3], [0x01]);
   assert.equal(connectionCount, 1);
   assert.equal(overlappingWrites, false);
+  assert.equal(writeWithResponseCount, 4);
+  assert.equal(writeWithoutResponseCount, 0);
   disconnect(device.id);
 });

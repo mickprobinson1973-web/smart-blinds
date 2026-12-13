@@ -163,10 +163,10 @@ async function connectOnce(device) {
 }
 
 async function writeCharacteristic(characteristic, value) {
-  if (characteristic.properties.writeWithoutResponse) {
-    await characteristic.writeValueWithoutResponse(value);
-  } else {
+  if (characteristic.properties.write) {
     await characteristic.writeValueWithResponse(value);
+  } else {
+    await characteristic.writeValueWithoutResponse(value);
   }
 }
 

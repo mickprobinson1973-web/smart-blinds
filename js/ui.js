@@ -229,7 +229,8 @@ async function handleCommand(blind, motionCommandFn, tuissCommandFn = motionComm
     const commandFn = protocolType === 'tuiss' ? tuissCommandFn : motionCommandFn;
     const cmd = commandFn();
     await ble.sendCommand(deviceId, cmd);
-    log(`Sent ${protocolType || 'unknown protocol'} command to ${blind.name}`);
+    const bytes = [...cmd].map(byte => byte.toString(16).padStart(2, '0')).join(' ');
+    log(`Sent ${protocolType || 'unknown protocol'} command to ${blind.name}: ${bytes}`);
   } catch (err) {
     log(`Command failed: ${err.message}`);
   }
